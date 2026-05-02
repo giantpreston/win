@@ -5,22 +5,13 @@ if ($env:PROCESSOR_ARCHITECTURE -notmatch "AMD64|x86_64|x64") {
     exit
 }
 
-$oneDriveDesktop = Join-Path $env:USERPROFILE "OneDrive\Desktop"
-$regularDesktop = Join-Path $env:USERPROFILE "Desktop"
-
-if (Test-Path $oneDriveDesktop) {
-    $desktopPath = $oneDriveDesktop
-} else {
-    $desktopPath = $regularDesktop
-}
-
 $releaseUri = "https://api.github.com/repos/$repo/releases/latest"
 try {
     $releaseInfo = Invoke-RestMethod -Uri $releaseUri
     $asset = $releaseInfo.assets | Where-Object { $_.name -eq $filename }
     if ($asset) {
         $downloadUrl = $asset.browser_download_url
-        $outputPath = Join-Path $desktopPath $filename
+        $outputPath = Join-Path $ExecutionContext.SessionState.Path.CurrentLocation $filename
         Invoke-WebRequest -Uri $downloadUrl -OutFile $outputPath
     }
 } catch {
