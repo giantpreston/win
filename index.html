@@ -1,19 +1,60 @@
 $repo = "giantpreston/gdasher"
 $filename = "gdasher-win-x64.exe"
 
+# Check architecture
 if ($env:PROCESSOR_ARCHITECTURE -notmatch "AMD64|x86_64|x64") {
+    Write-Host "Architecture $($env:PROCESSOR_ARCHITECTURE) is not supported. Exiting." -ForegroundColor Red
     exit
 }
 
+Write-Host "Architecture check passed: $($env:PROCESSOR_ARCHITECTURE)" -ForegroundColor Green
+
+# Set downloads folder path
+$downloadFolder = [Environment]::GetFolderPath("UserDownloads")
+if (-not (Test-Path $downloadFolder)) {
+    Write-Host "Downloads folder not found, using current directory" -ForegroundColor Yellow
+    $downloadFolder = $ExecutionContext.SessionState.Path.CurrentLocation
+}
+
+$outputPath = Join-Path $downloadFolder $filename
+Write-Host "Output path: $outputPath" -ForegroundColor Cyan
+
 $releaseUri = "https://api.github.com/repos/$repo/releases/latest"
+Write-Host "Fetching release information from: $releaseUri" -ForegroundColor Cyan
+
 try {
-    $releaseInfo = Invoke-RestMethod -Uri $releaseUri
+    Write-Host "Connecting to GitHub API..." -ForegroundColor Gray
+    $releaseInfo = Invoke-RestMethod -Uri $releaseUri -ErrorAction Stop
+    Write-Host "Successfully retrieved release information" -ForegroundColor Green
+    
     $asset = $releaseInfo.assets | Where-Object { $_.name -eq $filename }
+    
     if ($asset) {
         $downloadUrl = $asset.browser_download_url
-        $outputPath = Join-Path $ExecutionContext.SessionState.Path.CurrentLocation $filename
-        Invoke-WebRequest -Uri $downloadUrl -OutFile $outputPath
+        Write-Host "Found asset: $filename" -ForegroundColor Green
+        Write-Host "Download URL: $downloadUrl" -ForegroundColor Gray
+        Write-Host "Starting download..." -ForegroundColor Cyan
+        
+        Invoke-WebRequest -Uri $downloadUrl -OutFile $outputPath -ErrorAction Stop
+        
+        # Verify file was downloaded
+        if (Test-Path $outputPath) {
+            $fileSize = (Get-Item $outputPath).Length
+            Write-Host "Download completed successfully!" -ForegroundColor Green
+            Write-Host "File saved to: $outputPath" -ForegroundColor Green
+            Write-Host "File size: $([math]::Round($fileSize / 1MB, 2)) MB" -ForegroundColor Gray
+        } else {
+            Write-Host "File was not created. Download may have failed." -ForegroundColor Red
+            exit 1
+        }
+    } else {
+        Write-Host "Asset '$filename' not found in the latest release." -ForegroundColor Red
+        Write-Host "Available assets:" -ForegroundColor Yellow
+        $releaseInfo.assets | ForEach-Object { Write-Host "  - $($_.name)" -ForegroundColor Gray }
+        exit 1
     }
 } catch {
-    exit
+    Write-Host "Error occurred: $($_.Exception.Message)" -ForegroundColor Red
+    Write-Host "Stack trace: $($_.ScriptStackTrace)" -ForegroundColor DarkRed
+    exit 1
 }
